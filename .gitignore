@@ -1,0 +1,16 @@
+# Data aur predictions (bohat bare)
+*.npz
+*.npy
+*.zip
+*.nii.gz
+preds/
+extra/
+
+# Colab ke temporary folders
+remind_raw/
+remind_work/
+processed/
+
+# Faltu files
+.ipynb_checkpoints/
+report/

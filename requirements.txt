@@ -1,0 +1,14 @@
+# Notebook 1 (Colab)
+tcia_utils
+SimpleITK
+pydicom
+scikit-image
+hd-bet
+# Both notebooks
+numpy
+scipy
+pandas
+matplotlib
+tqdm
+torch
+scikit-learn

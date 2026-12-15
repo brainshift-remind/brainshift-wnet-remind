@@ -1,0 +1,4 @@
+Analysis,Spearman rho,p
+"voxel level, median over patients",0.315,
+"patient level, uncertainty vs uMR TRE at TC",0.311,0.0017078974175833085
+"patient level, uncertainty vs uMR TRE at MSP",0.137,0.17601203298573406
