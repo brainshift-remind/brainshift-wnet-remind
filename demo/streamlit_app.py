@@ -7,7 +7,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 import matplotlib
@@ -18,14 +17,68 @@ import core
 
 HERE = Path(__file__).parent
 DATA = HERE / "data"
-st.set_page_config(page_title="W-Net brain shift on ReMIND", page_icon="🧠", layout="wide")
+st.set_page_config(page_title="BrainShift W-Net on ReMIND", page_icon="🧠", layout="wide",
+                   initial_sidebar_state="expanded")
 
 ORDER = ["Base", "N1", "N2", "N3"]
-NAMES = {"Base": "Baseline W-Net", "N1": "Ext. 1 Resection aware",
-         "N2": "Ext. 2 Synthetic pretraining", "N3": "Ext. 3 MC dropout"}
+NAMES = {"Base": "Baseline W-Net", "N1": "Resection aware", "N2": "Synthetic pretraining", "N3": "MC dropout"}
 SHORT = {"Base": "Baseline", "N1": "Ext. 1", "N2": "Ext. 2", "N3": "Ext. 3"}
-COLORS = {"Base": "#5B6CC9", "N1": "#D9822B", "N2": "#2E9E6B", "N3": "#B5468B"}
-POS = {"TC": "Tumor center", "MSP": "Max shift position", "MSPout": "Max shift outside tumor"}
+POS = {"TC": "Tumor center", "MSP": "Max shift point"}
+
+BG, PANEL, BORDER, SUBTLE = "#0E1117", "#12161F", "#222938", "#1A2030"
+TEXT, MUTED, BLUE, AMBER, TEAL = "#E8ECF4", "#8A93A6", "#4C8DFF", "#F0A030", "#3CC6B0"
+
+plt.rcParams.update({"figure.facecolor": PANEL, "axes.facecolor": PANEL, "text.color": TEXT,
+                     "axes.titlecolor": TEXT, "axes.labelcolor": MUTED, "xtick.color": MUTED, "ytick.color": MUTED})
+
+CSS = f"""
+<style>
+.stApp {{ background: {BG}; }}
+section[data-testid="stSidebar"] {{ background: {PANEL}; border-right: 1px solid {BORDER}; }}
+.block-container {{ padding-top: 4rem; max-width: 1400px; }}
+.bs-crumb {{ color: {MUTED}; font-size: 13px; margin-bottom: 2px; }}
+.bs-title {{ font-size: 28px; font-weight: 600; color: {TEXT}; margin: 0 0 6px; letter-spacing: -.01em; }}
+.bs-card {{ background: {PANEL}; border: 1px solid {BORDER}; border-radius: 12px; padding: 18px 20px; height: 100%; }}
+.bs-card-label {{ color: {MUTED}; font-size: 13px; }}
+.bs-card-value {{ font-size: 30px; font-weight: 600; color: {TEXT}; margin: 8px 0; font-variant-numeric: tabular-nums; }}
+.bs-card-value span {{ font-size: 14px; color: {MUTED}; font-weight: 500; margin-left: 4px; }}
+.bs-card-sub {{ color: {MUTED}; font-size: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }}
+.bs-badge {{ white-space: nowrap; padding: 2px 8px; border-radius: 6px; font-weight: 600; font-size: 12px; }}
+.bs-good {{ background: rgba(60,198,176,.15); color: #5FE0C8; }}
+.bs-warn {{ background: rgba(240,160,48,.15); color: #F5B95A; }}
+.bs-flat {{ background: {SUBTLE}; color: #B7BFD0; }}
+.bs-h2 {{ font-size: 16px; font-weight: 600; color: {TEXT}; margin: 0; }}
+.bs-note {{ color: {MUTED}; font-size: 13px; margin: 2px 0 8px; }}
+.bs-rank {{ margin-bottom: 14px; }}
+.bs-rank-top {{ display: flex; justify-content: space-between; font-size: 13px; color: #B7BFD0; }}
+.bs-rank-top b {{ color: {TEXT}; }}
+.bs-track {{ height: 8px; background: {SUBTLE}; border-radius: 4px; margin: 6px 0 4px; }}
+.bs-fill {{ height: 100%; border-radius: 4px; }}
+.bs-small {{ color: {MUTED}; font-size: 12px; }}
+.bs-table {{ width: 100%; border-collapse: collapse; font-size: 13px; color: {TEXT}; }}
+.bs-table th {{ color: {MUTED}; font-weight: 500; text-align: left; padding: 10px 12px; border-bottom: 1px solid {BORDER}; }}
+.bs-table td {{ padding: 10px 12px; border-bottom: 1px solid {SUBTLE}; }}
+.bs-side-brand {{ display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }}
+.bs-logo {{ width: 34px; height: 34px; border-radius: 8px; background: {BLUE}; display: flex; align-items: center; justify-content: center; }}
+.bs-side-info {{ background: {BG}; border: 1px solid {BORDER}; border-radius: 10px; padding: 14px; font-size: 12px; color: {MUTED}; line-height: 1.8; }}
+.bs-side-nav a {{ display: block; color: #B7BFD0; text-decoration: none; padding: 8px 10px; border-radius: 8px; font-size: 14px; }}
+.bs-side-nav a:hover {{ background: {SUBTLE}; color: {TEXT}; }}
+div[data-testid="stVerticalBlockBorderWrapper"] {{ background: {PANEL}; border-color: {BORDER} !important; border-radius: 12px; }}
+</style>
+"""
+
+
+def html(s):
+    st.markdown(s, unsafe_allow_html=True)
+
+
+def chart_layout(fig, h):
+    fig.update_layout(height=h, paper_bgcolor=PANEL, plot_bgcolor=PANEL, font=dict(color=MUTED, family="Inter, sans-serif", size=12),
+                      margin=dict(l=50, r=20, t=10, b=40), showlegend=False,
+                      hoverlabel=dict(bgcolor="#1A2030", bordercolor=BORDER, font_color=TEXT))
+    fig.update_xaxes(gridcolor=SUBTLE, zerolinecolor=BORDER, linecolor=BORDER)
+    fig.update_yaxes(gridcolor=SUBTLE, zerolinecolor=BORDER, linecolor=BORDER)
+    return fig
 
 
 # ================================================================ data
@@ -35,210 +88,194 @@ def load_tables():
     stats = pd.read_csv(DATA / "model_statistics.csv")
     orig = pd.read_csv(DATA / "original_study.csv")
     unc = pd.read_csv(DATA / "uncertainty_summary.csv")
+    folds = pd.read_csv(DATA / "fold_map.csv").set_index("patient")["fold"]
+    pts["fold"] = pts.patient.map(folds)
     return pts, stats, orig, unc
 
 
-@st.cache_data
-def summary_table(pts, stats):
-    base = pts[pts.model == "Base"].set_index("patient")
-    rows = []
+def summary(pts, stats, pos):
+    rows = {}
     for m in ORDER:
         d = pts[pts.model == m]
-        row = {"key": m, "Model": NAMES[m], "n": len(d)}
-        for p in ["TC", "MSP", "MSPout"]:
-            row[f"{p} actual shift"] = d[f"pMR_TRE_{p}"].mean()
-            row[f"{p} error"] = d[f"uMR_TRE_{p}"].mean()
-            row[f"{p} improved"] = int((d[f"uMR_TRE_{p}"] < d[f"pMR_TRE_{p}"]).sum())
-            row[f"{p} median POC"] = d[f"POC_{p}"].median()
-            s = stats[(stats.model == m) & (stats.position == p)]
-            row[f"{p} Wilcoxon p"] = s.wilcoxon_p.iloc[0] if len(s) else np.nan
-            row[f"{p} p vs baseline"] = s.p_vs_baseline.iloc[0] if len(s) else np.nan
-            if m != "Base":
-                b = base.loc[d.patient, f"uMR_TRE_{p}"].values
-                row[f"{p} better than baseline"] = int((d[f"uMR_TRE_{p}"].values < b).sum())
-                row[f"{p} change vs baseline"] = float(np.mean(d[f"uMR_TRE_{p}"].values - b))
-        row["Brain Dice"] = d.dice_brain_pred.mean() if d.dice_brain_pred.notna().any() else np.nan
-        row["Folding %"] = d.folding_pred.mean() if d.folding_pred.notna().any() else np.nan
-        rows.append(row)
-    return pd.DataFrame(rows)
+        s = stats[(stats.model == m) & (stats.position == pos)]
+        pre, post = d[f"pMR_TRE_{pos}"], d[f"uMR_TRE_{pos}"]
+        rows[m] = dict(pre=pre.mean(), post=post.mean(), imp=int((post < pre).sum()), n=len(d),
+                       poc=d[f"POC_{pos}"].median(), q1=d[f"POC_{pos}"].quantile(.25), q3=d[f"POC_{pos}"].quantile(.75),
+                       pv=s.p_vs_baseline.iloc[0] if len(s) else np.nan, wil=s.wilcoxon_p.iloc[0] if len(s) else np.nan)
+    return rows
 
 
 def fmt_p(p):
     if pd.isna(p):
         return "n/a"
-    return "<0.0001" if p < 1e-4 else f"{p:.3f}"
+    return "<0.0001" if p < 1e-4 else f"{p:.2f}"
 
 
-# ================================================================ dashboard tab
-def kpi_row(s, m):
-    r = s[s.key == m].iloc[0]
-    c = st.columns(4)
-    c[0].metric("Error at tumor center", f"{r['TC error']:.2f} mm",
-                f"{r['TC error'] - r['TC actual shift']:+.2f} mm vs actual shift", delta_color="inverse")
-    c[1].metric("Error at max shift position", f"{r['MSP error']:.2f} mm",
-                f"{r['MSP error'] - r['MSP actual shift']:+.2f} mm vs actual shift", delta_color="inverse")
-    c[2].metric("Patients improved (MSP)", f"{r['MSP improved']} of {r['n']}", f"{r['TC improved']} at tumor center",
-                delta_color="off")
-    c[3].metric("Median correction (MSP)", f"{r['MSP median POC']:.1f} %", f"{r['TC median POC']:.1f} % at tumor center",
-                delta_color="off")
+# ================================================================ dashboard sections
+def kpi_cards(S, m):
+    c, b = S[m], S["Base"]
+    dB = c["post"] - b["post"]
+    cards = [
+        ("Mean residual error", f"{c['post']:.2f}", "mm", f"-{c['pre'] - c['post']:.2f} mm", "bs-good",
+         f"from {c['pre']:.2f} mm"),
+        ("Change vs baseline", f"{dB:+.2f}", "mm", "reference" if m == "Base" else f"p = {fmt_p(c['pv'])}",
+         "bs-flat" if m == "Base" else ("bs-good" if dB < 0 else "bs-warn"), "baseline model" if m == "Base" else "paired Wilcoxon"),
+        ("Patients improved", f"{c['imp']}", f"of {c['n']}", f"{round(100 * c['imp'] / c['n'])}%", "bs-good", "error went down"),
+        ("Median correction", f"{c['poc']:.1f}", "%", f"IQR {c['q1']:.0f} to {c['q3']:.0f}", "bs-flat", "POC per patient"),
+    ]
+    cols = st.columns(4)
+    for col, (label, val, unit, badge, cls, sub) in zip(cols, cards):
+        col.markdown(f"""<div class="bs-card"><div class="bs-card-label">{label}</div>
+<div class="bs-card-value">{val}<span>{unit}</span></div>
+<div class="bs-card-sub"><span class="bs-badge {cls}">{badge}</span>{sub}</div></div>""", unsafe_allow_html=True)
 
 
-def bar_chart(s):
-    rows = []
-    for _, r in s.iterrows():
-        for p in ["TC", "MSP"]:
-            rows.append({"Model": SHORT[r.key], "key": r.key, "Position": POS[p],
-                         "Residual error (mm)": r[f"{p} error"], "Actual shift (mm)": r[f"{p} actual shift"]})
-    df = pd.DataFrame(rows)
-    fig = px.bar(df, x="Model", y="Residual error (mm)", color="key", facet_col="Position",
-                 color_discrete_map=COLORS, text_auto=".2f", hover_data={"key": False, "Actual shift (mm)": ":.2f"})
-    for i, p in enumerate(["TC", "MSP"]):
-        fig.add_hline(y=s[f"{p} actual shift"].iloc[0], line_dash="dash", line_color="gray",
-                      annotation_text="actual shift", col=i + 1, row=1)
-    fig.update_layout(showlegend=False, height=380, margin=dict(t=40, b=10))
-    fig.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
-    return fig
-
-
-def scatter_chart(pts, m, p):
+def scatter(pts, m, pos):
     d = pts[pts.model == m]
-    lim = max(d[f"pMR_TRE_{p}"].max(), d[f"uMR_TRE_{p}"].max()) * 1.05
-    fig = px.scatter(d, x=f"pMR_TRE_{p}", y=f"uMR_TRE_{p}", hover_name="patient",
-                     hover_data={f"POC_{p}": ":.1f"}, color_discrete_sequence=[COLORS[m]],
-                     labels={f"pMR_TRE_{p}": "Actual shift (mm)", f"uMR_TRE_{p}": "Residual error (mm)",
-                             f"POC_{p}": "POC %"})
-    fig.add_trace(go.Scatter(x=[0, lim], y=[0, lim], mode="lines", line=dict(dash="dash", color="gray"),
-                             name="no correction", hoverinfo="skip"))
-    fig.update_layout(title=POS[p], height=380, showlegend=False, margin=dict(t=40, b=10))
+    x, y = d[f"pMR_TRE_{pos}"], d[f"uMR_TRE_{pos}"]
+    ok = y < x
+    lim = float(max(x.max(), y.max()) * 1.05)
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=[0, lim], y=[0, lim], mode="lines", line=dict(color="#5A6478", dash="dash"), hoverinfo="skip", showlegend=False))
+    for mask, col, name in [(ok, BLUE, "Corrected"), (~ok, AMBER, "Got worse")]:
+        dd = d[mask]
+        fig.add_trace(go.Scatter(
+            x=dd[f"pMR_TRE_{pos}"], y=dd[f"uMR_TRE_{pos}"], mode="markers", name=name,
+            marker=dict(color=col, size=9, opacity=.85, line=dict(width=0)),
+            customdata=np.stack([dd.patient, dd[f"POC_{pos}"].round(1)], axis=1),
+            hovertemplate="<b>%{customdata[0]}</b><br>Actual shift %{x:.2f} mm<br>Residual error %{y:.2f} mm<br>POC %{customdata[1]}%<extra></extra>"))
+    chart_layout(fig, 380)
+    fig.update_layout(showlegend=True, legend=dict(orientation="h", y=1.08, x=1, xanchor="right", font=dict(color=MUTED)))
+    fig.update_xaxes(title="Actual shift, pMR TRE (mm)", range=[0, lim])
+    fig.update_yaxes(title="Residual error (mm)", range=[0, lim])
     return fig
 
 
-def poc_chart(pts, p, floor=-150):
-    d = pts.copy()
-    d["Model"] = d.model.map(SHORT)
-    d["POC shown"] = d[f"POC_{p}"].clip(lower=floor)
-    fig = px.strip(d, x="Model", y="POC shown", color="model", color_discrete_map=COLORS, hover_name="patient",
-                   hover_data={f"POC_{p}": ":.1f", "model": False, "POC shown": False},
-                   category_orders={"Model": [SHORT[m] for m in ORDER]},
-                   labels={"POC shown": "Percentage of correction (%)", f"POC_{p}": "POC %"})
-    med = d.groupby("model")[f"POC_{p}"].median()
-    for m in ORDER:
-        fig.add_trace(go.Scatter(x=[SHORT[m]], y=[med[m]], mode="markers+text", text=[f"median {med[m]:.1f}%"],
-                                 textposition="middle right", marker=dict(symbol="line-ew-open", size=40,
-                                 color="black", line=dict(width=3)), showlegend=False, hoverinfo="skip"))
-    fig.add_hline(y=0, line_dash="dash", line_color="gray")
-    fig.update_layout(showlegend=False, height=420, margin=dict(t=20, b=10),
-                      yaxis=dict(range=[floor - 5, 102]))
+def ranking(S, m, pos):
+    out = f'<div class="bs-h2">Model ranking</div><div class="bs-note">Mean residual error at {POS[pos].lower()}</div>'
+    for i, k in enumerate(sorted(ORDER, key=lambda k: S[k]["post"])):
+        r = S[k]
+        on = k == m
+        name = f"<b>{i + 1}. {NAMES[k]}</b>" if on else f"{i + 1}. {NAMES[k]}"
+        pv = "n/a" if k == "Base" else fmt_p(r["pv"])
+        out += f"""<div class="bs-rank"><div class="bs-rank-top"><span>{name}</span><b>{r['post']:.2f} mm</b></div>
+<div class="bs-track"><div class="bs-fill" style="width:{100 * r['post'] / r['pre']:.1f}%;background:{BLUE if on else '#3A4458'}"></div></div>
+<div class="bs-small">{r['imp']} of {r['n']} improved · p vs baseline {pv}</div></div>"""
+    out += f'<div class="bs-small" style="border-top:1px solid {BORDER};padding-top:10px">Shift before correction: {S["Base"]["pre"]:.2f} mm</div>'
+    html(out)
+
+
+def poc_box(pts, m, pos):
+    fig = go.Figure()
+    for k in ORDER[::-1]:
+        d = pts[pts.model == k]
+        col = BLUE if k == m else "#5A6478"
+        fig.add_trace(go.Box(x=d[f"POC_{pos}"].clip(lower=-150), y=[SHORT[k]] * len(d), name=SHORT[k], orientation="h",
+                             marker=dict(color=col, size=5, opacity=.6), line=dict(color=col), fillcolor="rgba(76,141,255,.25)" if k == m else "rgba(90,100,120,.2)",
+                             boxpoints="all", jitter=.4, pointpos=0, customdata=d.patient,
+                             hovertemplate="<b>%{customdata}</b><br>POC %{x:.1f}%<extra></extra>"))
+    fig.add_vline(x=0, line=dict(color="#5A6478", dash="dash"))
+    chart_layout(fig, 300)
+    fig.update_xaxes(title="Percentage of correction (%)", range=[-155, 100], ticksuffix="%")
     return fig
 
 
-def vs_baseline_chart(pts, m, p):
-    b = pts[pts.model == "Base"].set_index("patient")[f"uMR_TRE_{p}"]
-    d = pts[pts.model == m].copy()
-    d["change"] = d[f"uMR_TRE_{p}"].values - b.loc[d.patient].values
-    d = d.sort_values("change")
-    d["Result"] = np.where(d.change < 0, "better than baseline", "worse than baseline")
-    fig = px.bar(d, x="patient", y="change", color="Result", hover_name="patient",
-                 color_discrete_map={"better than baseline": "#2E9E6B", "worse than baseline": "#C8453B"},
-                 labels={"change": "Error change vs baseline (mm)", "patient": ""})
-    fig.update_layout(height=320, margin=dict(t=20, b=10), xaxis=dict(showticklabels=False),
-                      legend=dict(orientation="h", y=1.1))
+def fold_heatmap(pts, m, pos):
+    z = [[pts[(pts.model == k) & (pts.fold == f)][f"uMR_TRE_{pos}"].mean() for f in range(5)] for k in ORDER]
+    fig = go.Figure(go.Heatmap(z=z, x=[f"Fold {f + 1}" for f in range(5)], y=[SHORT[k] for k in ORDER],
+                               colorscale=[[0, BLUE], [1, "#1A2238"]], showscale=False,
+                               text=[[f"{v:.2f}" for v in r] for r in z], texttemplate="%{text}",
+                               textfont=dict(color=TEXT, size=13), xgap=4, ygap=4,
+                               hovertemplate="%{y}, %{x}<br>%{z:.2f} mm<extra></extra>"))
+    chart_layout(fig, 300)
+    fig.update_yaxes(autorange="reversed", gridcolor=PANEL)
+    fig.update_xaxes(gridcolor=PANEL, side="top")
+    k = ORDER.index(m)
+    fig.add_shape(type="rect", x0=-.5, x1=4.5, y0=k - .5, y1=k + .5, line=dict(color="#8AB4FF", width=1.5))
     return fig
 
 
-def uncertainty_chart(pts, p):
-    d = pts[(pts.model == "N3") & pts[f"unc_{p}"].notna()]
-    fig = px.scatter(d, x=f"unc_{p}", y=f"uMR_TRE_{p}", hover_name="patient", trendline=None,
-                     color_discrete_sequence=[COLORS["N3"]],
-                     labels={f"unc_{p}": "MC dropout uncertainty (mm)", f"uMR_TRE_{p}": "Residual error (mm)"})
-    fig.update_layout(title=POS[p], height=340, margin=dict(t=40, b=10))
+def uncertainty_chart(pts, unc):
+    d = pts[(pts.model == "N3") & pts.unc_TC.notna()]
+    fig = go.Figure(go.Scatter(x=d.unc_TC, y=d.uMR_TRE_TC, mode="markers", marker=dict(color=TEAL, size=8, opacity=.8),
+                               customdata=d.patient, hovertemplate="<b>%{customdata}</b><br>Uncertainty %{x:.2f} mm<br>Error %{y:.2f} mm<extra></extra>"))
+    chart_layout(fig, 300)
+    fig.update_xaxes(title="MC dropout uncertainty at tumor center (mm)")
+    fig.update_yaxes(title="Residual error (mm)")
     return fig
 
 
-def dashboard_tab():
-    pts, stats, orig, unc = load_tables()
-    s = summary_table(pts, stats)
-    best = s.loc[s["MSP error"].idxmin()]
-    st.markdown(
-        f"Across **{int(best.n)} ReMIND patients**, **{best.Model}** left the lowest error at the maximum shift "
-        f"position: **{best['MSP error']:.2f} mm**, down from an actual shift of **{s['MSP actual shift'].iloc[0]:.2f} mm**. "
-        "All four models use the same five cross validation folds. In ReMIND the intraoperative MRI was taken after "
-        "resection, so the tumor center lies in a cavity.")
-
-    m = st.radio("Model", ORDER, index=2, format_func=lambda k: NAMES[k], horizontal=True, key="dash_model")
-    kpi_row(s, m)
-
-    st.subheader("Mean residual error by model")
-    st.caption("Bars: error left after correction. Dashed line: actual brain shift before correction. Lower is better.")
-    st.plotly_chart(bar_chart(s), width="stretch")
-
-    st.subheader(f"Actual shift against residual error, per patient ({NAMES[m]})")
-    st.caption("Each dot is one patient. Below the dashed line the model corrected the shift, above it the error grew.")
-    c1, c2 = st.columns(2)
-    c1.plotly_chart(scatter_chart(pts, m, "TC"), width="stretch")
-    c2.plotly_chart(scatter_chart(pts, m, "MSP"), width="stretch")
-
-    p = st.radio("Position for the next charts", list(POS), index=1, format_func=POS.get, horizontal=True)
-    st.subheader("Percentage of correction for every patient")
-    st.caption("POC = (actual shift minus residual error) / actual shift. Values below -150% are drawn at -150%.")
-    st.plotly_chart(poc_chart(pts, p), width="stretch")
-
-    if m != "Base":
-        r = s[s.key == m].iloc[0]
-        st.subheader(f"{NAMES[m]} against the baseline, patient by patient")
-        c = st.columns(3)
-        c[0].metric("Patients better than baseline", f"{int(r[f'{p} better than baseline'])} of {int(r.n)}")
-        c[1].metric("Mean change", f"{r[f'{p} change vs baseline']:+.2f} mm")
-        c[2].metric("Paired Wilcoxon p", fmt_p(r[f"{p} p vs baseline"]))
-        st.plotly_chart(vs_baseline_chart(pts, m, p), width="stretch")
-
-    st.subheader("Does the Ext. 3 uncertainty point to the errors?")
-    u = unc.set_index("analysis")
-    c = st.columns(3)
-    c[0].metric("Voxel level, median rho", f"{u.loc['voxel', 'rho']:.3f}")
-    c[1].metric("Across patients at TC", f"rho {u.loc['TC', 'rho']:.3f}", f"p {u.loc['TC', 'p']:.4f}", delta_color="off")
-    c[2].metric("Across patients at MSP", f"rho {u.loc['MSP', 'rho']:.3f}", f"p {u.loc['MSP', 'p']:.3f}", delta_color="off")
-    c1, c2 = st.columns(2)
-    c1.plotly_chart(uncertainty_chart(pts, "TC"), width="stretch")
-    c2.plotly_chart(uncertainty_chart(pts, "MSP"), width="stretch")
-
-    st.subheader("All models side by side")
-    t = pd.DataFrame({
-        "Model": s.Model,
-        "TC error (mm)": s["TC error"].round(2), "TC improved": s["TC improved"],
-        "TC median POC %": s["TC median POC"].round(1),
-        "MSP error (mm)": s["MSP error"].round(2), "MSP improved": s["MSP improved"],
-        "MSP median POC %": s["MSP median POC"].round(1),
-        "MSP outside tumor POC %": s["MSPout median POC"].round(1),
-        "p vs baseline TC": s["TC p vs baseline"].map(fmt_p), "p vs baseline MSP": s["MSP p vs baseline"].map(fmt_p),
-        "Brain Dice": s["Brain Dice"].round(3), "Folding %": s["Folding %"].round(3)})
-    st.dataframe(t, hide_index=True, width="stretch")
-
-    st.subheader("Reproduction against the original study")
-    st.caption("Shimamoto et al. (2023): 248 private patients, iMR after dural opening. "
-               "This work: 99 ReMIND patients, iMR after resection.")
-    b = s[s.key == "Base"].iloc[0]
+def paper_table(pts, orig):
     o = orig.set_index("position")
-    rep = pd.DataFrame([
-        ["Patients", int(o.loc["TC", "patients"]), int(b.n)],
-        ["TC actual shift to error (mm)", f"{o.loc['TC', 'pmr_mean']} to {o.loc['TC', 'umr_mean']}",
-         f"{b['TC actual shift']:.2f} to {b['TC error']:.2f}"],
-        ["TC Wilcoxon p", o.loc["TC", "wilcoxon_p"], fmt_p(b["TC Wilcoxon p"])],
-        ["TC improved", f"{o.loc['TC', 'improved']} of {o.loc['TC', 'patients']}", f"{b['TC improved']} of {b.n}"],
-        ["MSP actual shift to error (mm)", f"{o.loc['MSP', 'pmr_mean']} to {o.loc['MSP', 'umr_mean']}",
-         f"{b['MSP actual shift']:.2f} to {b['MSP error']:.2f}"],
-        ["MSP Wilcoxon p", o.loc["MSP", "wilcoxon_p"], fmt_p(b["MSP Wilcoxon p"])],
-        ["MSP improved", f"{o.loc['MSP', 'improved']} of {o.loc['MSP', 'patients']}", f"{b['MSP improved']} of {b.n}"],
-        ["MSP median POC (%)", o.loc["MSP", "median_poc"], f"{b['MSP median POC']:.1f}"],
-    ], columns=["Measure", "Original study", "This work (baseline)"]).astype(str)
-    st.dataframe(rep, hide_index=True, width="stretch")
+    def mm(m, p):
+        d = pts[pts.model == m]
+        return f"{d[f'pMR_TRE_{p}'].mean():.2f} to {d[f'uMR_TRE_{p}'].mean():.2f} mm"
+    def imp(m, p):
+        d = pts[pts.model == m]
+        return f"{int((d[f'uMR_TRE_{p}'] < d[f'pMR_TRE_{p}']).sum())} of {len(d)}"
+    def poc(m, p):
+        return f"{pts[pts.model == m][f'POC_{p}'].median():.1f} %"
+    rows = [
+        ("TC shift to error", f"{o.loc['TC', 'pmr_mean']} to {o.loc['TC', 'umr_mean']} mm", mm("Base", "TC"), mm("N2", "TC")),
+        ("MSP shift to error", f"{o.loc['MSP', 'pmr_mean']} to {o.loc['MSP', 'umr_mean']} mm", mm("Base", "MSP"), mm("N2", "MSP")),
+        ("Improved at MSP", f"{o.loc['MSP', 'improved']} of {o.loc['MSP', 'patients']}", imp("Base", "MSP"), imp("N2", "MSP")),
+        ("Median POC at MSP", f"{o.loc['MSP', 'median_poc']} %", poc("Base", "MSP"), poc("N2", "MSP")),
+    ]
+    body = "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td><td>{d}</td></tr>" for a, b, c, d in rows)
+    html(f"""<div style="overflow-x:auto"><table class="bs-table"><thead><tr><th>Measure</th><th>Original ({o.loc['TC', 'patients']} patients)</th>
+<th>Our baseline (99)</th><th>Our best, Ext. 2 (99)</th></tr></thead><tbody>{body}</tbody></table></div>""")
 
-    figs = sorted(core.REPO.glob("figures/*.png"))
-    if figs:
-        with st.expander("Figures from the report"):
-            cols = st.columns(2)
-            for i, f in enumerate(figs):
-                cols[i % 2].image(str(f), caption=f.stem, width="stretch")
+
+def dashboard():
+    pts, stats, orig, unc = load_tables()
+    c1, c2 = st.columns([3, 2])
+    with c1:
+        html('<div class="bs-crumb">Overview / Model performance</div><div class="bs-title">Brain shift prediction results</div>')
+    with c2:
+        pos = st.segmented_control("Evaluation point", list(POS), default="MSP", format_func=POS.get, key="pos") or "MSP"
+        m = st.segmented_control("Model", ORDER, default="N2", format_func=SHORT.get, key="model") or "N2"
+    S = summary(pts, stats, pos)
+    kpi_cards(S, m)
+    st.write("")
+
+    html('<span id="patients"></span>')
+    a, b = st.columns([2, 1])
+    with a:
+        with st.container(border=True):
+            html(f'<div class="bs-h2">Actual shift vs residual error</div><div class="bs-note">{NAMES[m]} · {POS[pos].lower()} · each dot is one patient, dashed line = no correction</div>')
+            st.plotly_chart(scatter(pts, m, pos), width="stretch", config={"displayModeBar": False})
+    with b:
+        with st.container(border=True):
+            ranking(S, m, pos)
+
+    html('<span id="folds"></span>')
+    a, b = st.columns([3, 2])
+    with a:
+        with st.container(border=True):
+            html('<div class="bs-h2">Percentage of correction (POC)</div><div class="bs-note">Box = middle 50% of patients, dots = every patient. Below 0 the model made it worse (clipped at -150%).</div>')
+            st.plotly_chart(poc_box(pts, m, pos), width="stretch", config={"displayModeBar": False})
+    with b:
+        with st.container(border=True):
+            html(f'<div class="bs-h2">Error per fold</div><div class="bs-note">Mean residual error (mm) at {POS[pos].lower()}, brighter = lower</div>')
+            st.plotly_chart(fold_heatmap(pts, m, pos), width="stretch", config={"displayModeBar": False})
+
+    a, b = st.columns([3, 2])
+    with a:
+        with st.container(border=True):
+            html('<div class="bs-h2">Does Ext. 3 know when it is wrong?</div><div class="bs-note">MC dropout uncertainty against the error, at the tumor center</div>')
+            st.plotly_chart(uncertainty_chart(pts, unc), width="stretch", config={"displayModeBar": False})
+    with b:
+        u = unc.set_index("analysis")
+        with st.container(border=True):
+            html(f"""<div class="bs-h2">Uncertainty correlation</div><div class="bs-note">Spearman rho, higher = uncertainty points to the error</div>
+<div class="bs-card-label" style="margin-top:12px">Across patients, tumor center</div><div class="bs-card-value">{u.loc['TC', 'rho']:.3f}<span>p {u.loc['TC', 'p']:.4f}</span></div>
+<div class="bs-card-label">Across patients, max shift point</div><div class="bs-card-value">{u.loc['MSP', 'rho']:.3f}<span>p {u.loc['MSP', 'p']:.3f}</span></div>
+<div class="bs-card-label">Inside each brain, voxel level (median)</div><div class="bs-card-value">{u.loc['voxel', 'rho']:.3f}</div>""")
+
+    html('<span id="paper"></span>')
+    with st.container(border=True):
+        html('<div class="bs-h2">Reproduction against the original study</div><div class="bs-note">Shimamoto et al. 2023 used MRI after dural opening. ReMIND has MRI after resection, so shifts are larger.</div>')
+        paper_table(pts, orig)
 
     with st.expander("Per patient results (download)"):
         st.dataframe(pts, width="stretch", height=300)
@@ -450,27 +487,41 @@ def model_tab():
 
 
 # ================================================================ page
-st.title("W-Net brain shift prediction on ReMIND")
-st.caption("Reproduction of Shimamoto et al. (2023) with three extensions. Syeda Misbah and Urooj Fatima, FAST NUCES Karachi. "
-           "[GitHub](https://github.com/brainshift-remind/brainshift-wnet-remind)")
-tab1, tab2, tab3 = st.tabs(["📊 Results dashboard", "🧠 Try the model", "ℹ️ About"])
-with tab1:
-    dashboard_tab()
-with tab2:
+html(CSS)
+with st.sidebar:
+    html(f"""<div class="bs-side-brand"><div class="bs-logo"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 9h3l2-5 4 10 2-5h3" fill="none" stroke="{BG}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<div><div style="font-weight:600;color:{TEXT}">BrainShift</div><div style="color:{MUTED};font-size:12px">W-Net on ReMIND</div></div></div>""")
+    page = st.radio("Section", ["📊 Overview", "🧠 Live model", "ℹ️ About"], label_visibility="collapsed")
+    if page.endswith("Overview"):
+        html('<div class="bs-side-nav"><a href="#patients">Per patient</a><a href="#folds">Cross validation</a><a href="#paper">Original study</a></div>')
+    st.write("")
+    html("""<div class="bs-side-info"><b style="color:#E8ECF4;font-size:13px">Dataset</b><br>ReMIND, TCIA (CC BY 4.0)<br>99 patients · 5 fold CV<br>192³ grid · 1 mm</div>""")
+    st.write("")
+    html(f'<div class="bs-small">Syeda Misbah, Urooj Fatima<br>FAST NUCES Karachi<br><a href="https://github.com/brainshift-remind/brainshift-wnet-remind" style="color:#8AB4FF">GitHub repository</a></div>')
+
+if page.endswith("Overview"):
+    dashboard()
+elif page.endswith("Live model"):
+    html('<div class="bs-crumb">Live model</div><div class="bs-title">Run W-Net on an MRI</div>')
     model_tab()
-with tab3:
+else:
+    html('<div class="bs-crumb">About</div><div class="bs-title">How it works</div>')
     st.markdown("""
-**Pipeline.** Preop MRI (T1, T2) is rigidly aligned to the intraop MRI on a 192 mm cube (1 mm). Brain masks come from
-HD-BET. The ground truth shift field is found with multiscale Demons. The W-Net (two 3 level U-Nets, 669,539
-parameters) takes 13 channels at 64³ and predicts the 3D shift field. Evaluation uses 5 fold cross validation.
+**The problem.** During brain surgery the brain moves once the skull is opened and the tumor is removed, so the
+navigation system, which still shows the MRI from before surgery, points to the wrong place. This movement is the
+*brain shift*.
 
-**Measures.** *Actual shift (pMR TRE)* is the ground truth movement at a point. *Residual error (uMR TRE)* is what is
-left after the model's correction. *POC* is the percentage of the shift that was corrected. *TC* is the tumor center,
-*MSP* the point of largest shift.
+**What the model does.** The W-Net looks only at the preop MRI (T1, T2, brain and tumor masks, 13 channels at 64³)
+and predicts a 3D shift field: how far and in which direction each point of the brain will move. The preop MRI is
+then moved with this field to give an updated MRI (uMR).
 
-**Extensions.** Ext. 1 adds the expected cavity and the ventricles as inputs and trains only outside the cavity.
+**How it is measured.** *Actual shift (pMR TRE)* is the navigation error if the old MRI is used. *Residual error
+(uMR TRE)* is the error left with the updated MRI. *POC* is the share of the shift that was corrected. TC is the
+tumor center, MSP the point that moved most.
+
+**Extensions.** Ext. 1 adds the expected cavity and the ventricles as inputs and trains outside the cavity.
 Ext. 2 pretrains on synthetic shift fields and mirrored patients. Ext. 3 uses Monte Carlo dropout to give an
 uncertainty for each prediction.
 
-**Data.** ReMIND (TCIA), CC BY 4.0.
+**Data.** ReMIND (TCIA), CC BY 4.0. Based on Shimamoto et al. (2023).
 """)
