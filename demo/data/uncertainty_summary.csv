@@ -1,0 +1,4 @@
+analysis,level,rho,p
+voxel,Within patients (median over 99),0.315,
+TC,Across patients at tumor center,0.311,0.00170790
+MSP,Across patients at max shift position,0.137,0.176012
