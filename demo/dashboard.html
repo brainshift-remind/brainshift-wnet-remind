@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0E1117;color:#E8ECF4;font-family:Inter,"Source Sans Pro",system-ui,sans-serif;font-size:14px}
+a{color:#8AB4FF}
+.num{font-variant-numeric:tabular-nums}
+.wrap{display:flex;flex-direction:column;gap:20px;padding:4px 2px 8px}
+.card{background:#12161F;border:1px solid #222938;border-radius:12px;padding:20px}
+.h2{margin:0 0 4px;font-size:16px;font-weight:600}
+.note{color:#8A93A6;font-size:13px}
+.seg-wrap{display:flex;flex-wrap:wrap;background:#12161F;border:1px solid #222938;border-radius:10px;padding:4px}
+.seg{border:0;border-radius:7px;padding:8px 14px;min-height:36px;font-family:inherit;font-size:13px;cursor:pointer;background:transparent;color:#8A93A6;font-weight:500}
+.seg:hover{color:#E8ECF4}
+.seg.on{background:#222B3D;color:#E8ECF4;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.kpi{background:#12161F;border:1px solid #222938;border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.kpi .v{font-size:30px;font-weight:600;letter-spacing:-.02em}
+.kpi .v span{font-size:14px;color:#8A93A6;font-weight:500;margin-left:4px}
+.kpi .s{display:flex;align-items:center;gap:8px;font-size:12px;color:#8A93A6}
+.badge{white-space:nowrap;padding:2px 8px;border-radius:6px;font-weight:600}
+.good{background:rgba(60,198,176,.15);color:#5FE0C8}
+.warn{background:rgba(240,160,48,.15);color:#F5B95A}
+.flat{background:#1A2030;color:#B7BFD0}
+.row{display:flex;flex-wrap:wrap;gap:16px}
+.grow{flex:999 1 520px;min-width:0}
+.side{flex:1 1 300px}
+.legend{display:flex;gap:16px;font-size:12px;color:#8A93A6;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
+.rank{display:flex;flex-direction:column;gap:6px;margin-top:16px}
+.rank .t{display:flex;justify-content:space-between;font-size:13px}
+.track{height:8px;background:#1A2030;border-radius:4px}
+.fill{height:100%;border-radius:4px}
+.small{font-size:12px;color:#8A93A6}
+.heat{display:grid;grid-template-columns:64px repeat(5,minmax(0,1fr));gap:4px;font-size:12px}
+.heat .c{text-align:center;padding:10px 0;border-radius:6px;color:#E8ECF4}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:560px}
+th{color:#8A93A6;text-align:left;padding:10px 12px;border-bottom:1px solid #222938;font-weight:500}
+td{padding:10px 12px;border-bottom:1px solid #1A2030}
+tr:last-child td{border-bottom:0}
+.tip{position:fixed;pointer-events:none;background:#1A2030;border:1px solid #2E3648;border-radius:8px;padding:8px 10px;font-size:12px;color:#E8ECF4;display:none;z-index:9;white-space:nowrap}
+.tip b{display:block;margin-bottom:2px}
+svg text{font-family:inherit}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px">
+<div>
+<div style="color:#8A93A6;font-size:13px;margin-bottom:6px">Overview / Model performance</div>
+<h1 style="margin:0;font-size:26px;font-weight:600;letter-spacing:-.01em">Brain shift prediction results</h1>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+<div class="seg-wrap" role="group" aria-label="Evaluation point" id="posSeg"></div>
+<div class="seg-wrap" role="group" aria-label="Model" id="modelSeg"></div>
+</div>
+</div>
+
+<div class="kpis num" id="kpis"></div>
+
+<div class="row">
+<section class="card grow">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-bottom:8px">
+<div><h2 class="h2">Actual shift vs residual error</h2><div class="note" id="scSub"></div></div>
+<div class="legend"><span><span class="dot" style="background:#4C8DFF"></span>Corrected</span><span><span class="dot" style="background:#F0A030"></span>Got worse</span></div>
+</div>
+<svg id="scatter" viewBox="0 0 600 340" role="img" aria-label="Scatter plot of actual shift against residual error per patient" style="width:100%;height:auto;max-height:380px;display:block"></svg>
+</section>
+<section class="card side" style="display:flex;flex-direction:column">
+<div><h2 class="h2">Model ranking</h2><div class="note" id="rankSub"></div></div>
+<div id="ranking"></div>
+<div class="small num" id="preLine" style="margin-top:auto;border-top:1px solid #222938;padding-top:12px"></div>
+</section>
+</div>
+
+<div class="row">
+<section class="card grow">
+<h2 class="h2">Percentage of correction (POC)</h2>
+<div class="note" style="margin-bottom:8px">Box = middle 50% of patients, line = median, whiskers = 5th to 95th percentile. Below 0 the model made it worse.</div>
+<svg id="box" viewBox="0 0 600 220" role="img" aria-label="Box plot of percentage of correction for each model" style="width:100%;height:auto;display:block"></svg>
+</section>
+<section class="card" style="flex:1 1 340px">
+<h2 class="h2">Error per fold</h2>
+<div class="note" id="heatSub" style="margin-bottom:14px"></div>
+<div class="heat num" id="heat"></div>
+</section>
+</div>
+
+<section class="card">
+<h2 class="h2">Reproduction against the original study</h2>
+<div class="note" style="margin-bottom:14px">Shimamoto et al. 2023 used MRI after dural opening. ReMIND has MRI after resection, so shifts are larger.</div>
+<div style="overflow-x:auto"><table class="num"><thead><tr><th>Measure</th><th id="paperHead">Original</th><th>Our baseline (99)</th><th>Our best, Ext. 2 (99)</th></tr></thead><tbody id="paper"></tbody></table></div>
+</section>
+
+</div>
+<div class="tip" id="tip"></div>
+<script>
+const D = __DATA__;
+const META = {
+  Base: { short: 'Baseline', name: 'Baseline W-Net' },
+  N1: { short: 'Ext. 1', name: 'Resection aware' },
+  N2: { short: 'Ext. 2', name: 'Synthetic pretraining' },
+  N3: { short: 'Ext. 3', name: 'MC dropout' }
+};
+const IDS = ['Base', 'N1', 'N2', 'N3'];
+const S = { pos: 'MSP', model: 'N2' };
+const $ = (id) => document.getElementById(id);
+const f2 = (v) => v.toFixed(2);
+const tip = $('tip');
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block'; tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; }
+function hideTip() { tip.style.display = 'none'; }
+
+function render() {
+  const pos = S.pos, mid = S.model, c = D.models[mid][pos], b = D.models.Base[pos];
+  const posName = pos === 'TC' ? 'tumor center' : 'max shift point';
+  $('posSeg').innerHTML = [['TC', 'Tumor center'], ['MSP', 'Max shift point']].map(([id, l]) => `<button class="seg ${pos === id ? 'on' : ''}" data-pos="${id}">${l}</button>`).join('');
+  $('modelSeg').innerHTML = IDS.map((id) => `<button class="seg ${mid === id ? 'on' : ''}" data-model="${id}">${META[id].short}</button>`).join('');
+  const dB = c.post - b.post;
+  const k = [
+    ['Mean residual error', f2(c.post), 'mm', '-' + f2(c.pre - c.post) + ' mm', 'good', 'from ' + f2(c.pre) + ' mm actual shift'],
+    ['Change vs baseline', (dB > 0 ? '+' : '') + f2(dB), 'mm', mid === 'Base' ? 'reference' : 'p = ' + c.pv, mid === 'Base' ? 'flat' : (dB < 0 ? 'good' : 'warn'), mid === 'Base' ? 'baseline model' : 'paired Wilcoxon'],
+    ['Patients improved', String(c.imp), 'of 99', Math.round(c.imp / 99 * 100) + '%', 'good', 'error went down'],
+    ['Median correction', c.poc.toFixed(1), '%', 'IQR ' + c.q[1].toFixed(0) + ' to ' + c.q[3].toFixed(0), 'flat', 'POC per patient']
+  ];
+  $('kpis').innerHTML = k.map(([l, v, u, bd, cls, s]) => `<div class="kpi"><div style="color:#8A93A6;font-size:13px">${l}</div><div class="v">${v}<span>${u}</span></div><div class="s"><span class="badge ${cls}">${bd}</span>${s}</div></div>`).join('');
+
+  $('scSub').textContent = META[mid].name + ' · ' + posName + ' · each dot is one patient';
+  const X = (v) => 48 + v / 30 * 540, Y = (v) => 300 - v / 30 * 288;
+  let sv = '';
+  [0, 5, 10, 15, 20, 25, 30].forEach((v) => {
+    sv += `<line x1="48" x2="588" y1="${Y(v)}" y2="${Y(v)}" stroke="#222938"/><text x="40" y="${Y(v) + 4}" fill="#8A93A6" font-size="11" text-anchor="end">${v}</text>`;
+    sv += `<line y1="12" y2="300" x1="${X(v)}" x2="${X(v)}" stroke="#1A2030"/><text y="318" x="${X(v)}" fill="#8A93A6" font-size="11" text-anchor="middle">${v}</text>`;
+  });
+  sv += `<line x1="48" y1="300" x2="588" y2="12" stroke="#5A6478" stroke-dasharray="5 4"/><text x="580" y="28" fill="#8A93A6" font-size="11" text-anchor="end">no correction</text>`;
+  c.pts.forEach(([a, u, p], i) => { sv += `<circle class="pt" data-i="${i}" cx="${X(a)}" cy="${Y(u)}" r="4.5" fill="${u < a ? '#4C8DFF' : '#F0A030'}" fill-opacity="0.85" style="cursor:pointer"/>`; });
+  sv += `<text x="318" y="336" fill="#8A93A6" font-size="11" text-anchor="middle">Actual shift, pMR TRE (mm)</text><text x="12" y="156" fill="#8A93A6" font-size="11" text-anchor="middle" transform="rotate(-90 12 156)">Residual error (mm)</text>`;
+  $('scatter').innerHTML = sv;
+  $('scatter').querySelectorAll('.pt').forEach((el) => {
+    const [a, u] = c.pts[+el.dataset.i], name = D.patients[+el.dataset.i];
+    el.onmousemove = (e) => { el.setAttribute('r', 7); showTip(e, `<b>${name}</b>Actual shift ${a.toFixed(1)} mm<br>Residual error ${u.toFixed(1)} mm<br>POC ${(100 * (a - u) / a).toFixed(1)}%`); };
+    el.onmouseleave = () => { el.setAttribute('r', 4.5); hideTip(); };
+  });
+
+  $('rankSub').textContent = 'Mean residual error at ' + posName;
+  $('ranking').innerHTML = IDS.slice().sort((p, q) => D.models[p][pos].post - D.models[q][pos].post).map((id, i) => {
+    const r = D.models[id][pos], on = id === mid;
+    return `<div class="rank"><div class="t"><span style="${on ? 'color:#E8ECF4;font-weight:600' : 'color:#B7BFD0'}">${i + 1}. ${META[id].name}</span><span class="num">${f2(r.post)} mm</span></div><div class="track"><div class="fill" style="width:${(r.post / r.pre * 100).toFixed(1)}%;background:${on ? '#4C8DFF' : '#3A4458'}"></div></div><div class="small num">${r.imp} of 99 improved · p vs baseline ${id === 'Base' ? 'n/a' : r.pv}</div></div>`;
+  }).join('');
+  $('preLine').textContent = 'Shift before correction: ' + f2(b.pre) + ' mm';
+
+  const PX = (v) => 70 + (Math.max(v, -150) + 150) / 250 * 520;
+  let bx = '';
+  [-150, -100, -50, 0, 50, 100].forEach((v) => { bx += `<line x1="${PX(v)}" x2="${PX(v)}" y1="8" y2="190" stroke="${v === 0 ? '#5A6478' : '#1A2030'}" ${v === 0 ? 'stroke-dasharray="4 3"' : ''}/><text x="${PX(v)}" y="208" fill="#8A93A6" font-size="11" text-anchor="middle">${v}%</text>`; });
+  IDS.forEach((id, i) => {
+    const q = D.models[id][pos].q, y = 18 + i * 44, col = id === mid ? '#4C8DFF' : '#5A6478';
+    bx += `<g class="bx" data-id="${id}" style="cursor:pointer"><text x="0" y="${y + 16}" fill="#B7BFD0" font-size="12">${META[id].short}</text>`;
+    bx += `<line x1="${PX(q[0])}" x2="${PX(q[4])}" y1="${y + 12}" y2="${y + 12}" stroke="#5A6478" stroke-width="1.5"/>`;
+    bx += `<rect x="${PX(q[1])}" y="${y}" width="${PX(q[3]) - PX(q[1])}" height="24" rx="4" fill="${col}" fill-opacity="0.35" stroke="${col}"/>`;
+    bx += `<line x1="${PX(q[2])}" x2="${PX(q[2])}" y1="${y}" y2="${y + 24}" stroke="#E8ECF4" stroke-width="2.5"/><text x="${PX(q[2])}" y="${y - 4}" fill="#E8ECF4" font-size="11" text-anchor="middle">${q[2].toFixed(1)}%</text></g>`;
+  });
+  $('box').innerHTML = bx;
+  $('box').querySelectorAll('.bx').forEach((g) => {
+    const q = D.models[g.dataset.id][pos].q;
+    g.onmousemove = (e) => showTip(e, `<b>${META[g.dataset.id].name}</b>Median ${q[2].toFixed(1)}%<br>Middle 50%: ${q[1].toFixed(1)}% to ${q[3].toFixed(1)}%<br>5th to 95th: ${q[0].toFixed(1)}% to ${q[4].toFixed(1)}%`);
+    g.onmouseleave = hideTip;
+  });
+
+  $('heatSub').textContent = 'Mean residual error (mm) at ' + posName + ', darker = lower';
+  const all = IDS.flatMap((id) => D.models[id][pos].folds), lo = Math.min(...all), hi = Math.max(...all);
+  let h = '<span></span>' + [1, 2, 3, 4, 5].map((n) => `<span style="color:#8A93A6;text-align:center">F${n}</span>`).join('');
+  IDS.forEach((id) => {
+    h += `<span style="color:#B7BFD0;align-self:center">${META[id].short}</span>`;
+    D.models[id][pos].folds.forEach((v) => { const t = (hi - v) / (hi - lo || 1); h += `<span class="c" style="${id === mid ? 'outline:1px solid #8AB4FF;' : ''}background:rgba(76,141,255,${(0.12 + 0.6 * t).toFixed(2)})">${v.toFixed(2)}</span>`; });
+  });
+  $('heat').innerHTML = h;
+
+  $('paperHead').textContent = 'Original (' + D.paper.n + ' patients)';
+  $('paper').innerHTML = D.paper.rows.map((r) => '<tr>' + r.map((x) => `<td>${x}</td>`).join('') + '</tr>').join('');
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.pos) S.pos = t.dataset.pos;
+  if (t.dataset.model) S.model = t.dataset.model;
+  render();
+});
+render();
+</script>
+</body>
+</html>
