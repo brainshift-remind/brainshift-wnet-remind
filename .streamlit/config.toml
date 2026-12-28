@@ -3,4 +3,7 @@ maxUploadSize = 1000
 
 [theme]
 base = "dark"
-primaryColor = "#2E9E6B"
+primaryColor = "#4C8DFF"
+backgroundColor = "#0E1117"
+secondaryBackgroundColor = "#12161F"
+textColor = "#E8ECF4"
